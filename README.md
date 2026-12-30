@@ -7,9 +7,9 @@
 
 ---
 
-## 下载与安装（v2.0.0）
+## 下载与安装（v2.1.0）
 
-1. 前往 [Releases 页面](https://github.com/PuYiJin/PaperDrop/releases/latest) 下载 **`PaperDrop-2.0.dmg`**（约 2.5 MB）。
+1. 前往 [Releases 页面](https://github.com/PuYiJin/PaperDrop/releases/latest) 下载 **`PaperDrop-2.1.dmg`**（约 2.5 MB）。
 2. 双击打开 `.dmg`，将 `PaperDrop.app` 拖入右侧 `Applications`（应用程序）文件夹即可。
 3. **首次打开提示「无法验证开发者 / 已损坏」怎么办？**  
    因当前采用本地 ad-hoc 签名（未经付费 Apple Developer 公证），首次打开时任选其一放行即可：
@@ -33,8 +33,8 @@
   - **100% 死守原文与原图**：原始文字原样保留，拖入图片无损保存至本地 `assets/`，卡片内可缩略图预览与原图打开。
 - **单击速记 + AI 润色整理**：点击小笔或按 `⌥Space` 唤出速记毛玻璃卡片，支持粘贴文字/图片、一键「润色整理」与「还原」，按住标题栏/空白处可自由拖动，按 `Esc` 或点击 `×` 即关。
 - **本地目录 ↔ 浮标双向实时联动**：支持首次确认默认目录、新建时单本指定路径及建完后迁移目录；在 Finder 或 App 内删除文件夹/子文件夹都会实时同步联动（App 内删除安全移入废纸篓）。
-- **本地离线 + 多云端模型自由切换**：
-  - **免费离线方案**：配合本机 [Ollama](https://ollama.com/)（推荐 `qwen3:8b`）+ macOS 原生 `Vision` 离线中英 OCR，零 API 费用运行。
+- **内置「一键免费配置本地 AI」+ 多云端模型自由切换**：
+  - **零门槛免费离线方案**：打开菜单栏「模型与 API 设置…」，点击 **`一键免费配置本地 AI`**，自动检测本机内存并完成 [Ollama](https://ollama.com/) 安装、从国内高速镜像源断点续传下载免费开源 **`Qwen3-8B / Qwen3-4B`** 模型、自动导入与连通自检，配合 macOS 原生 `Vision` 离线中英 OCR，全程零 API 费用、无需敲命令。
   - **多云端一键切换**：内置 **Gemini / GPT / Claude / 豆包 / 千问 / Muse** 接口配置，支持云端多模态直接识图。
 
 ---
@@ -48,7 +48,7 @@
 # 构建 Apple Silicon + Intel 通用二进制
 UNIVERSAL=1 ./build_app.sh
 
-# 一键编译通用版并打包 PaperDrop-2.0.dmg
+# 一键编译通用版并打包 PaperDrop-2.1.dmg
 ./package_dmg.sh
 ```
 

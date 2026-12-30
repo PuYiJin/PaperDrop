@@ -1611,6 +1611,7 @@ private struct EntryEditSheet: View {
 
 struct SettingsSheetView: View {
     @ObservedObject private var store = VaultStore.shared
+    @ObservedObject private var localSetup = LocalAISetupService.shared
     let onClose: () -> Void
     @State private var showKey = false
     @State private var testing = false
@@ -1703,6 +1704,10 @@ struct SettingsSheetView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 10) {
+                if activeProvider == .ollama {
+                    localAISetupBanner
+                }
+
                 if activeProvider.requiresAPIKey {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(activeProvider.displayName) API Key")
@@ -1849,7 +1854,183 @@ struct SettingsSheetView: View {
             }
         }
         .padding(22)
-        .frame(width: 520, height: 500)
+        .frame(width: 520, height: 568)
         .preferredColorScheme(.light)
+        .task {
+            await localSetup.refreshStatus()
+        }
+    }
+
+    @ViewBuilder
+    private var localAISetupBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(localSetup.isAnyQwenReady ? Color.green : (localSetup.ollamaInstalled ? Color.orange : Color.black.opacity(0.22)))
+                    .frame(width: 6.5, height: 6.5)
+
+                Text(localStatusTitle)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Color(white: 0.14))
+
+                Spacer()
+
+                if !localSetup.isBusy {
+                    Button {
+                        Task { await localSetup.refreshStatus() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5, weight: .light))
+                            .foregroundStyle(Color(white: 0.45))
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                }
+            }
+
+            if localSetup.isBusy {
+                VStack(alignment: .leading, spacing: 5) {
+                    ProgressView(value: localSetup.progress, total: 1.0)
+                        .progressViewStyle(.linear)
+                        .tint(Color(white: 0.18))
+                    HStack {
+                        Text(localSetup.detailText)
+                            .font(.system(size: 10.5, weight: .light, design: .monospaced))
+                            .foregroundStyle(Color(white: 0.42))
+                            .lineLimit(1)
+                        Spacer()
+                        Button("取消") {
+                            localSetup.cancelInstall()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .light))
+                        .foregroundStyle(Color(white: 0.42))
+                        .focusEffectDisabled()
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(LocalAISetupService.ModelOption.all) { opt in
+                        let selected = (localSetup.selectedOption == opt)
+                        Button {
+                            localSetup.selectedOption = opt
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(opt.displayTitle)
+                                    .font(.system(size: 11, weight: selected ? .regular : .light))
+                                Text(opt.id == "qwen3:8b" ? "4.8G" : "2.5G")
+                                    .font(.system(size: 9.5, weight: .light, design: .monospaced))
+                                    .opacity(0.68)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4.5)
+                            .foregroundStyle(selected ? .white : Color(white: 0.28))
+                            .background(selected ? Color(white: 0.22) : Color.white.opacity(0.75), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.black.opacity(selected ? 0 : 0.06), lineWidth: 0.5))
+                        }
+                        .buttonStyle(.plain)
+                        .focusEffectDisabled()
+                    }
+
+                    Spacer()
+
+                    if localSetup.ollamaInstalled && !localSetup.ollamaRunning {
+                        Button("启动 Ollama") {
+                            localSetup.startOllamaOnly()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Color(white: 0.16), in: Capsule())
+                        .focusEffectDisabled()
+                    } else if localSetup.ollamaRunning && localSetup.isSelectedModelInstalled {
+                        let currentModel = store.settings.config(for: .ollama).model
+                        if currentModel == localSetup.selectedOption.id {
+                            HStack(spacing: 3.5) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.green)
+                                Text("已就绪")
+                                    .font(.system(size: 11, weight: .light))
+                                    .foregroundStyle(Color(white: 0.32))
+                            }
+                        } else {
+                            Button("选用此模型") {
+                                var cfg = store.settings.config(for: .ollama)
+                                cfg.model = localSetup.selectedOption.id
+                                store.settings.setConfig(cfg, for: .ollama)
+                                store.saveSettings()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .background(Color(white: 0.16), in: Capsule())
+                            .focusEffectDisabled()
+                        }
+                    } else {
+                        Button {
+                            localSetup.startOneClickSetup(option: localSetup.selectedOption)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 11, weight: .light))
+                                Text("一键免费配置本地 AI")
+                                    .font(.system(size: 11, weight: .regular))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5.5)
+                            .background(Color(white: 0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .focusEffectDisabled()
+                    }
+                }
+
+                if case .failed(let msg) = localSetup.phase {
+                    Text(msg)
+                        .font(.system(size: 10.5, weight: .light))
+                        .foregroundStyle(Color.red.opacity(0.80))
+                        .lineLimit(2)
+                } else if case .completed(let msg) = localSetup.phase {
+                    Text("✅ \(msg)")
+                        .font(.system(size: 10.5, weight: .light))
+                        .foregroundStyle(Color.green)
+                        .lineLimit(1)
+                } else if !localSetup.detailText.isEmpty {
+                    Text(localSetup.detailText)
+                        .font(.system(size: 10.5, weight: .light))
+                        .foregroundStyle(Color(white: 0.45))
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(11)
+        .background(Color.black.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.055), lineWidth: 0.5)
+        )
+    }
+
+    private var localStatusTitle: String {
+        if localSetup.isBusy {
+            return "正在配置本地免费 AI…"
+        }
+        if localSetup.isAnyQwenReady {
+            let active = store.settings.config(for: .ollama).model
+            return "本地免费 AI 已就绪（\(active)）"
+        }
+        if localSetup.ollamaInstalled && !localSetup.ollamaRunning {
+            return "已安装 Ollama（未启动）"
+        }
+        if localSetup.ollamaRunning && localSetup.installedModels.isEmpty {
+            return "Ollama 已运行 · 待下载免费模型"
+        }
+        return "免费离线 AI · 无需 API Key（本机 \(localSetup.systemMemoryGB)GB 内存）"
     }
 }

@@ -987,7 +987,7 @@ final class RingWidgetController: NSObject, WKNavigationDelegate {
         win.titlebarAppearsTransparent = true
         win.appearance = NSAppearance(named: .aqua)
         win.isReleasedWhenClosed = false
-        win.setContentSize(NSSize(width: 520, height: 500))
+        win.setContentSize(NSSize(width: 520, height: 568))
         win.center()
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

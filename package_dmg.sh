@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="PaperDrop"
-VERSION="2.0"
+VERSION="2.1"
 APP_BUNDLE="$ROOT_DIR/$APP_NAME.app"
 DMG_PATH="$ROOT_DIR/${APP_NAME}-${VERSION}.dmg"
 STAGE_DIR="/tmp/paperdrop-dmg-stage"
@@ -36,7 +36,9 @@ PaperDrop 安装与使用说明（macOS 14.0+，支持 Apple Silicon & Intel）
 3. 开始使用
    - 启动后桌面右下角会出现悬浮毛玻璃小笔（无 Dock 图标，菜单栏顶部亦有小笔图标）。
    - 悬停小笔展开外圈；拖拽文字或图片到小笔可 AI 自动归类，拖到具体文件夹/子文件夹则按你的选择直存，原文与原图均 100% 无损保留在本地。
-   - 点击顶部菜单栏小笔 →「模型与 API 设置…」，可填入 Gemini / GPT / Claude / 豆包 / 千问 / Muse 的 API Key，或本机安装 Ollama + qwen3:8b 免费离线使用。
+   - 点击顶部菜单栏小笔 →「模型与 API 设置…」：
+     · 免费离线方案：直接点「一键免费配置本地 AI」即可自动安装 Ollama + 开源 Qwen3 模型（支持断点续传），无需注册与 API Key；
+     · 云端方案：也可一键切换填入 Gemini / GPT / Claude / 豆包 / 千问 / Muse 的 API Key。
 EOF
 
 # 3. Create compressed read-only DMG (UDZO)
