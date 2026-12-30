@@ -173,6 +173,9 @@ struct NotebookWorkspaceView: View {
     @State private var inlineImageData: Data? = nil
     @State private var inlineImageExt: String = "png"
 
+    @State private var searchQuery: String = ""
+    @FocusState private var isSearchFocused: Bool
+
     @State private var editingEntry: ClipEntry? = nil
 
     let onCreateNotebook: () -> Void
@@ -212,6 +215,7 @@ struct NotebookWorkspaceView: View {
                                         currentNotebookID = item.id
                                         selectedSubfolderID = nil
                                         selectedCategoryFilter = nil
+                                        searchQuery = ""
                                         isEditingMeta = false
                                         showAddSubfolder = false
                                     } label: {
@@ -262,8 +266,11 @@ struct NotebookWorkspaceView: View {
                         headerBlock(nb)
                     }
 
-                    // Subfolder Strip (2nd-Level Outer Orbs)
-                    subfolderStrip(nb)
+                    // Subfolder Strip + Right-Aligned Compact Expandable Search Capsule (Zero Extra Row — Option B)
+                    HStack(spacing: 6) {
+                        subfolderStrip(nb)
+                        compactInlineSearchCapsule
+                    }
 
                     // Inline Create Subfolder Mini-Row
                     if showAddSubfolder {
@@ -398,10 +405,12 @@ struct NotebookWorkspaceView: View {
                         .background(Color.white.opacity(0.28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     }
 
-                    // Category Filter Pills
+                    // Category Filter Pills (shown when not actively searching)
+                    let trimmedSearch = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let isSearching = !trimmedSearch.isEmpty
                     let groups = store.groupedEntries(in: nb.id, subfolderID: selectedSubfolderID)
                     let currentCount = store.entryCount(in: nb.id, subfolderID: selectedSubfolderID, includeAllSubfolders: false)
-                    if groups.count > 1 {
+                    if !isSearching && groups.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 5) {
                                 categoryPill(title: "全部", count: currentCount, active: selectedCategoryFilter == nil) {
@@ -416,45 +425,110 @@ struct NotebookWorkspaceView: View {
                         }
                     }
 
-                    // Main Categorized Card Stack
-                    let visibleGroups = selectedCategoryFilter == nil ? groups : groups.filter { $0.name == selectedCategoryFilter }
-                    if visibleGroups.isEmpty {
-                        Spacer()
-                        VStack(spacing: 6) {
-                            Image(systemName: nb.sfSymbol)
-                                .font(.system(size: 24, weight: .ultraLight))
-                                .foregroundStyle(accent.opacity(0.45))
-                            Text("暂无内容")
-                                .font(.system(size: 12, weight: .light))
-                                .foregroundStyle(Color(white: 0.48))
-                        }
-                        .frame(maxWidth: .infinity)
-                        Spacer()
-                    } else {
-                        ScrollView(showsIndicators: false) {
-                            LazyVStack(alignment: .leading, spacing: 14) {
-                                ForEach(visibleGroups) { group in
-                                    VStack(alignment: .leading, spacing: 8) {
+                    // Main Stack: Search Results (Newest -> Oldest, auto-scrolled to top) OR Categorized Groups
+                    if isSearching {
+                        let matches = searchMatches(in: nb, query: trimmedSearch)
+                        if matches.isEmpty {
+                            Spacer()
+                            VStack(spacing: 6) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 22, weight: .ultraLight))
+                                    .foregroundStyle(Color(white: 0.50))
+                                Text("未找到匹配笔记")
+                                    .font(.system(size: 12, weight: .light))
+                                    .foregroundStyle(Color(white: 0.48))
+                            }
+                            .frame(maxWidth: .infinity)
+                            Spacer()
+                        } else {
+                            ScrollViewReader { proxy in
+                                ScrollView(showsIndicators: false) {
+                                    LazyVStack(alignment: .leading, spacing: 9) {
                                         HStack(spacing: 6) {
-                                            Text(group.name)
-                                                .font(.system(size: 12.5, weight: .regular))
+                                            Text("匹配结果")
+                                                .font(.system(size: 12, weight: .regular))
                                                 .foregroundStyle(Color(white: 0.16))
-                                            Text("\(group.entries.count)")
+                                            Text("\(matches.count)")
                                                 .font(.system(size: 10, weight: .light, design: .rounded))
                                                 .foregroundStyle(Color(white: 0.46))
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 1.5)
                                                 .background(Color.black.opacity(0.045), in: Capsule())
                                             Spacer()
+                                            Text("最新优先")
+                                                .font(.system(size: 10, weight: .light))
+                                                .foregroundStyle(Color(white: 0.48))
                                         }
+                                        .id("workspace-top-anchor")
 
-                                        ForEach(Array(group.entries.enumerated()), id: \.element.id) { idx, entry in
-                                            entryCard(number: idx + 1, entry: entry, accent: accent)
+                                        ForEach(Array(matches.enumerated()), id: \.element.id) { idx, entry in
+                                            let subName = selectedSubfolderID == nil
+                                                ? store.subfolder(for: entry.subfolderID, in: nb)?.name
+                                                : nil
+                                            entryCard(
+                                                number: idx + 1,
+                                                entry: entry,
+                                                accent: accent,
+                                                categoryBadge: entry.category,
+                                                subfolderBadge: subName,
+                                                timestampLabel: formatTimestamp(entry.createdAt)
+                                            )
                                         }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                                .onChange(of: searchQuery) { _, _ in
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        proxy.scrollTo("workspace-top-anchor", anchor: .top)
+                                    }
+                                }
+                                .onChange(of: matches.map(\.id)) { _, _ in
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        proxy.scrollTo("workspace-top-anchor", anchor: .top)
                                     }
                                 }
                             }
-                            .padding(.vertical, 2)
+                        }
+                    } else {
+                        let visibleGroups = selectedCategoryFilter == nil ? groups : groups.filter { $0.name == selectedCategoryFilter }
+                        if visibleGroups.isEmpty {
+                            Spacer()
+                            VStack(spacing: 6) {
+                                Image(systemName: nb.sfSymbol)
+                                    .font(.system(size: 24, weight: .ultraLight))
+                                    .foregroundStyle(accent.opacity(0.45))
+                                Text("暂无内容")
+                                    .font(.system(size: 12, weight: .light))
+                                    .foregroundStyle(Color(white: 0.48))
+                            }
+                            .frame(maxWidth: .infinity)
+                            Spacer()
+                        } else {
+                            ScrollView(showsIndicators: false) {
+                                LazyVStack(alignment: .leading, spacing: 14) {
+                                    ForEach(visibleGroups) { group in
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack(spacing: 6) {
+                                                Text(group.name)
+                                                    .font(.system(size: 12.5, weight: .regular))
+                                                    .foregroundStyle(Color(white: 0.16))
+                                                Text("\(group.entries.count)")
+                                                    .font(.system(size: 10, weight: .light, design: .rounded))
+                                                    .foregroundStyle(Color(white: 0.46))
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 1.5)
+                                                    .background(Color.black.opacity(0.045), in: Capsule())
+                                                Spacer()
+                                            }
+
+                                            ForEach(Array(group.entries.enumerated()), id: \.element.id) { idx, entry in
+                                                entryCard(number: idx + 1, entry: entry, accent: accent)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.vertical, 2)
+                            }
                         }
                     }
 
@@ -694,6 +768,54 @@ struct NotebookWorkspaceView: View {
         }
     }
 
+    private var isSearchExpanded: Bool {
+        isSearchFocused || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @ViewBuilder
+    private var compactInlineSearchCapsule: some View {
+        HStack(spacing: 4.5) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 9.5, weight: .light))
+                .foregroundStyle(isSearchExpanded ? Color(white: 0.25) : Color(white: 0.46))
+
+            TextField("搜索", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 10.5, weight: .light))
+                .foregroundStyle(Color(white: 0.14))
+                .tint(Color(white: 0.24))
+                .focused($isSearchFocused)
+
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color(white: 0.52))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+            }
+        }
+        .padding(.horizontal, 7.5)
+        .padding(.vertical, 3.5)
+        .frame(width: isSearchExpanded ? 134 : 78)
+        .background(Color.white.opacity(isSearchExpanded ? 0.72 : 0.38), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.black.opacity(isSearchExpanded ? 0.14 : 0.05), lineWidth: 0.55)
+        )
+        .animation(.spring(response: 0.24, dampingFraction: 0.82), value: isSearchExpanded)
+        .background(
+            Button("") { isSearchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+        )
+    }
+
     @ViewBuilder
     private func subfolderStrip(_ nb: Notebook) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -772,7 +894,19 @@ struct NotebookWorkspaceView: View {
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
             }
+            .padding(.trailing, 10)
         }
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(
+                    colors: [Color.black, Color.clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 12)
+            }
+        )
     }
 
     @ViewBuilder
@@ -862,8 +996,54 @@ struct NotebookWorkspaceView: View {
         .focusEffectDisabled()
     }
 
+    private func searchMatches(in nb: Notebook, query: String) -> [ClipEntry] {
+        let terms = query
+            .lowercased()
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+        guard !terms.isEmpty else { return [] }
+
+        // In folder root, search across the folder + all its subfolders; inside a subfolder, search within that subfolder
+        let candidates = store.entries.filter { entry in
+            guard entry.notebookID == nb.id else { return false }
+            if let subID = selectedSubfolderID {
+                return entry.subfolderID == subID
+            }
+            return true
+        }
+
+        return candidates
+            .filter { entry in
+                let subName = store.subfolder(for: entry.subfolderID, in: nb)?.name ?? ""
+                let haystack = [
+                    entry.rawText,
+                    entry.ocrText ?? "",
+                    entry.category,
+                    entry.keywords.joined(separator: " "),
+                    subName
+                ]
+                .joined(separator: " ")
+                .lowercased()
+                return terms.allSatisfy { haystack.contains($0) }
+            }
+            .sorted { $0.createdAt > $1.createdAt } // Newest first!
+    }
+
+    private func formatTimestamp(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: date)
+    }
+
     @ViewBuilder
-    private func entryCard(number: Int, entry: ClipEntry, accent: Color) -> some View {
+    private func entryCard(
+        number: Int,
+        entry: ClipEntry,
+        accent: Color,
+        categoryBadge: String? = nil,
+        subfolderBadge: String? = nil,
+        timestampLabel: String? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .center, spacing: 6) {
                 Text("\(number)")
@@ -874,6 +1054,22 @@ struct NotebookWorkspaceView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
+                        if let sub = subfolderBadge, !sub.isEmpty {
+                            Text("/ \(sub)")
+                                .font(.system(size: 9.5, weight: .light))
+                                .foregroundStyle(Color(white: 0.36))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.black.opacity(0.05), in: Capsule())
+                        }
+                        if let cat = categoryBadge, !cat.isEmpty {
+                            Text(cat)
+                                .font(.system(size: 9.5, weight: .regular))
+                                .foregroundStyle(Color(white: 0.24))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.black.opacity(0.06), in: Capsule())
+                        }
                         ForEach(entry.keywords, id: \.self) { kw in
                             Text(kw)
                                 .font(.system(size: 10, weight: .light))
@@ -886,6 +1082,12 @@ struct NotebookWorkspaceView: View {
                 }
 
                 Spacer()
+
+                if let ts = timestampLabel {
+                    Text(ts)
+                        .font(.system(size: 9.5, weight: .light, design: .monospaced))
+                        .foregroundStyle(Color(white: 0.48))
+                }
 
                 Button {
                     NSPasteboard.general.clearContents()

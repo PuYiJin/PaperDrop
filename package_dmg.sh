@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="PaperDrop"
-VERSION="2.1"
+VERSION="2.2"
 APP_BUNDLE="$ROOT_DIR/$APP_NAME.app"
 DMG_PATH="$ROOT_DIR/${APP_NAME}-${VERSION}.dmg"
 STAGE_DIR="/tmp/paperdrop-dmg-stage"
